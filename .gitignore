@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.idea/
+.vscode/
+venv/
+env/
+.venv/
+*.egg-info/
+.DS_Store
+assets/sprites/raw/
+assets/backups/
