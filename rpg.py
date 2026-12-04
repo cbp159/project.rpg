@@ -1,13 +1,10 @@
 import random
 
-# ===========================================================
-# TODO ВИЗУАЛЬЩИКУ:
-# Все print() - места для визуала. Замени на свои рендеры.
-# Новые фичи помечены отдельно в комментариях.
-# ===========================================================
+
+from visual import Visual
+ui = None
 
 
-# ---------------------- СУЩЕСТВА ----------------------
 class Creature:
     def __init__(self, name, hp, damage, armor=0):
         self.name = name
@@ -47,7 +44,7 @@ class Player(Creature):
         self.potions = 3
         self.weapon = {"name": "Ржавый меч", "damage": 5}
         self.armor_item = {"name": "Обноски", "armor": 0}
-        self.defending = False  # <-- ФИЧА 2: защита
+        self.defending = False  
 
     def get_total_damage(self):
         return self.damage + self.weapon["damage"]
@@ -69,22 +66,18 @@ class Player(Creature):
         real = int(dmg - blocked)
         if real < 1:
             real = 1
-        # <-- ФИЧА 2: блок режет урон вдвое
         if self.defending:
             real = real // 2
             if real < 1:
                 real = 1
-            # TODO визуал: анимация щита / "дзынь"
             print("  (стойка: урон снижен вдвое)")
         self.hp -= real
         if self.hp < 0:
             self.hp = 0
         return real
 
-    # <-- ФИЧА 2: действие "защититься"
     def defend(self):
         self.defending = True
-        # TODO визуал: анимация поднятия щита
         print("Вы встаёте в защитную стойку (следующий удар вдвое слабее)")
 
     def use_potion(self):
@@ -111,7 +104,6 @@ class Player(Creature):
             self.max_hp += 20
             self.hp = self.max_hp
             print(f"*** УРОВЕНЬ {self.level}! *** (макс ХП {self.max_hp})")
-            # <-- ФИЧА 7: перк на чётных уровнях
             if self.level % 2 == 0:
                 choose_perk(self)
 
@@ -128,11 +120,9 @@ class Player(Creature):
         print(f"Надето: {armor['name']} (защита {armor['armor']}%)")
 
     def show_stats(self):
-        # <-- ФИЧА 16: прогресс-бар до следующего уровня
         pct = int(self.exp / self.exp_next * 100)
         filled = pct // 5
         bar = "#" * filled + "." * (20 - filled)
-        # TODO визуал: это HUD слева сверху
         print(f"--- {self.name} | Ур.{self.level} | ХП {self.hp}/{self.max_hp} | "
               f"Зелья: {self.potions} | Урон: {self.get_total_damage()} | "
               f"Броня: {self.get_total_armor()}% ---")
@@ -143,17 +133,15 @@ class Enemy(Creature):
     def __init__(self, name, hp, damage, armor, exp_reward):
         super().__init__(name, hp, damage, armor)
         self.exp_reward = exp_reward
-        self.next_move = None  # <-- ФИЧА 1: интент
+        self.next_move = None 
 
-    # <-- ФИЧА 1: враг выбирает намерение
+
     def choose_move(self):
-        # 25% шанс что замахнётся на тяжёлый удар (он будет показан игроку)
         if random.random() < 0.25:
             self.next_move = {"type": "heavy"}
         else:
             self.next_move = {"type": "attack"}
 
-    # <-- ФИЧА 1: текст интента для игрока
     def intent_text(self):
         if self.next_move is None:
             return "..."
@@ -161,7 +149,6 @@ class Enemy(Creature):
             return "готовит ТЯЖЁЛЫЙ удар (x1.8 урона)"
         return "готовится ударить"
 
-    # <-- ФИЧА 1: выполняет именно то что было показано
     def execute_move(self, target):
         if self.next_move is None:
             self.choose_move()
@@ -172,14 +159,11 @@ class Enemy(Creature):
             if dmg < 1:
                 dmg = 1
             real = target.take_damage(dmg)
-            # TODO визуал: тряска экрана, крупный текст "ТЯЖЁЛЫЙ УДАР"
             print(f"{self.name} обрушивает ТЯЖЁЛЫЙ удар на {target.name}: {real} урона!")
         else:
             self.attack(target)
         self.next_move = None
 
-
-# <-- ФИЧА 9: босс с фазой ярости
 class Boss(Enemy):
     def __init__(self, name, hp, damage, armor, exp_reward):
         super().__init__(name, hp, damage, armor, exp_reward)
@@ -189,7 +173,6 @@ class Boss(Enemy):
         if not self.enraged and self.hp <= self.max_hp / 2:
             self.enraged = True
             self.damage = int(self.damage * 1.5)
-            # TODO визуал: смена спрайта босса, красное свечение, ярость
             print("\n!!! ПРИСЛУЖНИК ВОЙНЫ ВПАДАЕТ В ЯРОСТЬ !!!")
             print("Его глаза загораются красным. Удары стали злее.")
         super().execute_move(target)
@@ -241,11 +224,10 @@ def choose_perk(player):
         "potion": "+1 зелье в сумку",
     }
     print(f"\n=== ВЫБЕРИТЕ ПЕРК (уровень {player.level}) ===")
-    # TODO визуал: экран с двумя карточками перков
     for i, key in enumerate(picked, 1):
         print(f"{i}. {labels[key]}")
     while True:
-        ch = input("> ").strip()
+        ch = ui.cards(f"Выберите перк (уровень {player.level})", [(labels[k], {"hp":"cards/perk_hp.png", "dmg":"cards/perk_damage.png", "armor":"icons/shield.png", "potion":"icons/heal.png"}[k]) for k in picked]) 
         if ch in ("1", "2"):
             break
         print("Введите 1 или 2")
@@ -295,7 +277,6 @@ def give_reward(player):
         cards.append({"type": "armor", "data": a,
                       "label": f"Броня: {a['name']} ({a['armor']}% защиты)"})
 
-    # добиваем карточками зелий чтобы было ровно 3
     potion_vals = [2, 3, 4]
     idx = 0
     while len(cards) < 3:
@@ -305,12 +286,11 @@ def give_reward(player):
 
     random.shuffle(cards)
 
-    # TODO визуал: экран наград с 3 карточками, иконки
     print("\n=== ВЫБЕРИТЕ НАГРАДУ ===")
     for i, c in enumerate(cards, 1):
         print(f"{i}. {c['label']}")
     while True:
-        ch = input("> ").strip()
+        ch = ui.cards("Выберите награду", [(c["label"], "cards/" + c["type"] + ".png") for c in cards])  
         if ch in ("1", "2", "3"):
             break
         print("Введите 1, 2 или 3")
@@ -329,21 +309,19 @@ def battle(player, enemy):
     print(f"\n=== {enemy.name} преграждает путь! ===")
     turn = 1
     while player.is_alive() and enemy.is_alive():
-        # <-- ФИЧА 1: в начале хода враг загадывает намерение
         if enemy.next_move is None:
             enemy.choose_move()
 
         print(f"\n--- Ход {turn} ---")
         player.show_stats()
         print(f"ВРАГ: {enemy.name}  HP {enemy.hp}/{enemy.max_hp}  броня {enemy.armor}%")
-        # <-- ФИЧА 1: показываем интент
-        # TODO визуал: иконка над врагом (меч / скрещённые мечи)
         print(f"  Намерение: {enemy.intent_text()}")
 
         print("1. Атаковать")
         print("2. Выпить зелье")
         print("3. Защититься")
-        choice = input("> ").strip()
+        choice = ui.fight(player, enemy, turn)  
+        old_enemy_hp = enemy.hp 
 
         if choice == "1":
             player.attack(enemy)
@@ -354,10 +332,15 @@ def battle(player, enemy):
         else:
             print("Непонятный выбор, вы растерялись")
 
+       
+        if choice == "1":
+            ui.fight(player, enemy, turn, "attack", ("enemy", old_enemy_hp - enemy.hp))
         if enemy.is_alive():
+            old_hp = player.hp  
             enemy.execute_move(player)
+            ui.fight(player, enemy, turn, "defend" if player.defending else "hurt", ("player", old_hp - player.hp))   
 
-        # сбрасываем стойку в конце хода
+      
         player.defending = False
         turn += 1
     return player.is_alive()
@@ -375,7 +358,7 @@ def cutscene_15(player):
     print("\nЧто возьмёте?")
     print("1. Меч войны        (+60 урона)")
     print("2. Доспехи войны    (45% защиты)")
-    choice = input("> ").strip()
+    choice = ui.cards("Вы достигли 15 уровня", [("Меч войны (+60 урона)", "cards/weapon.png"), ("Доспехи войны (45% защиты)", "cards/armor.png")], "backgrounds/boss_hall.png")  
 
     if choice == "1":
         player.equip_weapon({"name": "Меч войны", "damage": 60})
@@ -391,15 +374,18 @@ def cutscene_15(player):
     print("\nВы оборачиваетесь...")
     print("В дверях стоит ОН. Прислужник войны.")
     print("'Ты оказался достоин... но не настолько.'")
-    input("\n[Нажмите Enter чтобы начать финальный бой]")
+    ui.scene("level_15", "Прислужник войны", ["Ты оказался достоин... но не настолько."]) 
 
 
 # ---------------------- ГЛАВНЫЙ ЦИКЛ ----------------------
 def main():
+    global ui, print  
+    ui = Visual()
+    print = ui.message  
     print("=" * 55)
     print("        ПУТЬ К ПРИСЛУЖНИКУ ВОЙНЫ")
     print("=" * 55)
-    name = input("Как вас зовут? ").strip()
+    name = ui.name().strip()  
     player = Player(name if name else "Герой")
 
     boss_defeated = False
