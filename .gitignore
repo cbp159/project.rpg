@@ -10,3 +10,4 @@ env/
 .DS_Store
 assets/sprites/raw/
 assets/backups/
+*.py
