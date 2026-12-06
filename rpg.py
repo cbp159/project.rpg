@@ -1,404 +1,159 @@
+import pygame as pg
 import random
+from pathlib import Path
+import mechanics as m
 
+ROOT = Path(__file__).parent
+W,H = 1000,700
+pg.init()
+screen=pg.display.set_mode((W,H))
+pg.display.set_caption('Путь к Прислужнику войны')
+clock=pg.time.Clock()
+fonts={n:pg.font.SysFont('dejavusans,arial',n,bold=True) for n in (16,20,24,32,42)}
+cache={}
+def image(name):
+    if name not in cache: cache[name]=pg.image.load(str(ROOT/'assets'/ (name+'.png'))).convert_alpha()
+    return cache[name]
+def art(name,rect,flip=False,fit=False):
+    r=pg.Rect(rect); im=image(name)
+    if fit:
+        k=min(r.w/im.get_width(),r.h/im.get_height()); size=(max(1,int(im.get_width()*k)),max(1,int(im.get_height()*k)))
+    else: size=r.size
+    im=pg.transform.scale(im,size)
+    if flip: im=pg.transform.flip(im,True,False)
+    screen.blit(im,im.get_rect(midbottom=r.midbottom))
+def text(s,x,y,n=20,color=(245,231,211),center=False):
+    im=fonts[n].render(str(s),True,color); screen.blit(im,im.get_rect(midtop=(x,y)) if center else (x,y))
+def panel(r):
+    pg.draw.rect(screen,(24,23,32),r); pg.draw.rect(screen,(154,119,79),r,2)
+def bar(label,value,maximum,x,y,w,color):
+    text(f'{label}  {value}/{maximum}',x,y,16)
+    pg.draw.rect(screen,(46,39,48),(x,y+23,w,16)); pg.draw.rect(screen,color,(x,y+23,int(w*max(0,min(1,value/maximum))),16)); pg.draw.rect(screen,(170,140,110),(x,y+23,w,16),2)
 
-class Creature:
-    def __init__(self, name, hp, damage, armor=0):
-        self.name = name
-        self.max_hp = hp
-        self.hp = hp
-        self.damage = damage
-        self.armor = armor
-
-    def is_alive(self):
-        return self.hp > 0
-
-    def take_damage(self, dmg):
-        blocked = dmg * self.armor / 100
-        real = int(dmg - blocked)
-        if real < 1:
-            real = 1
-        self.hp -= real
-        if self.hp < 0:
-            self.hp = 0
-        return real
-
-    def attack(self, target):
-        dmg = random.randint(self.damage - 2, self.damage + 2)
-        if dmg < 1:
-            dmg = 1
-        real = target.take_damage(dmg)
-        print(f"{self.name} атакует {target.name} и наносит {real} урона")
-        return real
-
-
-class Player(Creature):
-    def __init__(self, name="Герой"):
-        super().__init__(name, 100, 5, 0)
-        self.level = 1
-        self.exp = 0
-        self.exp_next = 30
-        self.potions = 3
-        self.weapon = {"name": "Ржавый меч", "damage": 5}
-        self.armor_item = {"name": "Обноски", "armor": 0}
-        self.defending = False  # <-- ФИЧА 2: защита
-
-    def get_total_damage(self):
-        return self.damage + self.weapon["damage"]
-
-    def get_total_armor(self):
-        return self.armor + self.armor_item["armor"]
-
-    def attack(self, target):
-        total = self.get_total_damage()
-        dmg = random.randint(total - 2, total + 2)
-        if dmg < 1:
-            dmg = 1
-        real = target.take_damage(dmg)
-        print(f"Вы бьёте {target.name} на {real} урона")
-        return real
-
-    def take_damage(self, dmg):
-        blocked = dmg * self.get_total_armor() / 100
-        real = int(dmg - blocked)
-        if real < 1:
-            real = 1
-        if self.defending:
-            real = real // 2
-            if real < 1:
-                real = 1
-            print("  (стойка: урон снижен вдвое)")
-        self.hp -= real
-        if self.hp < 0:
-            self.hp = 0
-        return real
-
-    def defend(self):
-        self.defending = True
-         print("Вы встаёте в защитную стойку (следующий удар вдвое слабее)")
-
-    def use_potion(self):
-        if self.potions <= 0:
-            print("У вас нет зелий!")
-            return False
-        if self.hp >= self.max_hp:
-            print("Вы и так полны сил")
-            return False
-        self.potions -= 1
-        self.hp += 40
-        if self.hp > self.max_hp:
-            self.hp = self.max_hp
-        print(f"Вы выпили зелье (+40 хп). Теперь {self.hp}/{self.max_hp}")
-        return True
-
-    def gain_exp(self, amount):
-        self.exp += amount
-        print(f"Получено {amount} опыта")
-        while self.exp >= self.exp_next:
-            self.exp -= self.exp_next
-            self.level += 1
-            self.exp_next += 10
-            self.max_hp += 20
-            self.hp = self.max_hp
-            print(f"*** УРОВЕНЬ {self.level}! *** (макс ХП {self.max_hp})")
-            # <-- ФИЧА 7: перк на чётных уровнях
-            if self.level % 2 == 0:
-                choose_perk(self)
-
-    def equip_weapon(self, weapon):
-        if weapon["damage"] <= self.weapon["damage"]:
-            return
-        self.weapon = weapon
-        print(f"Экипировано: {weapon['name']} (урон +{weapon['damage']})")
-
-    def equip_armor(self, armor):
-        if armor["armor"] <= self.armor_item["armor"]:
-            return
-        self.armor_item = armor
-        print(f"Надето: {armor['name']} (защита {armor['armor']}%)")
-
-    def show_stats(self):
-        pct = int(self.exp / self.exp_next * 100)
-        filled = pct // 5
-        bar = "#" * filled + "." * (20 - filled)
-        print(f"--- {self.name} | Ур.{self.level} | ХП {self.hp}/{self.max_hp} | "
-              f"Зелья: {self.potions} | Урон: {self.get_total_damage()} | "
-              f"Броня: {self.get_total_armor()}% ---")
-        print(f"   [{bar}] {pct}% до ур.{self.level + 1}")
-
-
-class Enemy(Creature):
-    def __init__(self, name, hp, damage, armor, exp_reward):
-        super().__init__(name, hp, damage, armor)
-        self.exp_reward = exp_reward
-        self.next_move = None  # <-- ФИЧА 1: интент
-
-    def choose_move(self):
-        if random.random() < 0.25:
-            self.next_move = {"type": "heavy"}
+ENEMIES={'Гигантская крыса':('rat','dungeon',155),'Скелет':('skeleton','crypt',230),'Гоблин':('goblin','forest',205),'Воин':('warrior','fortress',250),'Дух войны':('war_spirit','forest',270),'Прислужник войны':('boss','boss_hall',320)}
+PERKS={'hp':('perk_hp','Здоровье','+12 макс. HP'),'dmg':('perk_damage','Сила','+2 к урону'),'armor':('armor','Броня','+4% защиты'),'potion':('potion','Алхимия','+1 зелье')}
+class Game:
+    def __init__(self): self.reset()
+    def reset(self):
+        self.p=m.Player(); self.rage=0; self.state='battle'; self.pending=[]; self.boss=False; self.start_enemy()
+    def start_enemy(self,boss=False):
+        self.e=m.make_boss() if boss else m.spawn_enemy(self.p); self.e.choose_move(); self.state='battle'; self.turn=1; self.pose='idle'; self.message='Враг преграждает путь!'; self.damage=[]; self.until=0
+    def act(self,i):
+        if self.state!='battle': return
+        p,e=self.p,self.e; self.damage=[]; self.pose='idle'; old=e.hp; hp=p.hp; heavy=e.next_move['type']=='heavy'; self.message=''
+        if i==0: p.attack(e); self.pose='attack'
+        elif i==1:
+            if not p.use_potion(): self.message='Зелье недоступно'; return
+        elif i==2: p.defend(); self.pose='defend'
+        elif i==3:
+            if self.rage<100: self.message='Ярость ещё не накоплена'; return
+            self.rage=0; e.take_damage(p.get_total_damage()*2); self.pose='attack'
+        if old!=e.hp: self.damage.append((f'-{old-e.hp}',760,300,(255,100,90)))
+        if e.is_alive():
+            e.execute_move(p); self.rage=min(100,self.rage+20); self.damage.append((f'-{hp-p.hp}',245,300,(255,100,90)))
+            if self.pose=='idle': self.pose='hurt'
+            self.message='Тяжёлый удар врага!' if heavy else 'Враг атакует!'; e.choose_move()
+        p.defending=False; self.turn+=1; self.until=pg.time.get_ticks()+650
+        if not p.is_alive(): self.state='game_over'
+        elif not e.is_alive():
+            if self.boss: self.state='victory'
+            else: self.reward()
+    def reward(self):
+        p=self.p; cards=[]
+        for kind,items,field,current in [('weapon',m.WEAPONS,'damage',p.weapon),('armor',m.ARMORS,'armor',p.armor_item)]:
+            opts=[v for v in items if v['lvl']<=p.level and v['lvl']<15 and v[field]>current[field]]
+            if opts:
+                v=random.choice(opts); cards.append((kind,v,v['name'],f"+{v[field]} урона" if kind=='weapon' else f"{v[field]}% защиты"))
+        while len(cards)<3:
+            n=2+sum(c[0]=='potion' for c in cards); cards.append(('potion',n,'Зелья',f'Количество: {n}'))
+        random.shuffle(cards); self.cards=cards; self.state='reward'
+    def choose(self,i):
+        p=self.p
+        if self.state=='reward':
+            if i>=len(self.cards): return
+            kind,v,_,_=self.cards[i]
+            if kind=='weapon': p.equip_weapon(v)
+            elif kind=='armor': p.equip_armor(v)
+            else: p.potions+=v
+            p.exp+=self.e.exp_reward
+            while p.exp>=p.exp_next:
+                p.exp-=p.exp_next; p.level+=1; p.exp_next+=10; p.max_hp+=20; p.hp=p.max_hp
+                if p.level%2==0: self.pending.append(p.level)
+            self.next_stage()
+        elif self.state=='perk':
+            if i>=2: return
+            k=self.options[i]
+            if k=='hp': p.max_hp+=12; p.hp+=12
+            elif k=='dmg': p.damage+=2
+            elif k=='armor': p.armor+=4
+            else: p.potions+=1
+            self.next_stage()
+        elif self.state=='level_15':
+            if i==0: p.equip_weapon({'name':'Меч войны','damage':60})
+            elif i==1: p.equip_armor({'name':'Доспехи войны','armor':45})
+            else: return
+            self.boss=True; self.start_enemy(True)
+    def next_stage(self):
+        if self.pending:
+            self.perk_level=self.pending.pop(0); self.options=random.sample(list(PERKS),2); self.state='perk'
+        elif self.p.level>=15: self.state='level_15'
+        else: self.start_enemy()
+    def buttons(self):
+        if self.state=='battle': return [pg.Rect(30+i*240,600,220,75) for i in range(4)]
+        if self.state in ('reward','perk','level_15'):
+            n=3 if self.state=='reward' else 2; return [pg.Rect((W-n*230)//2+i*230+10,330 if self.state=='level_15' else 210,210,300 if self.state!='level_15' else 280) for i in range(n)]
+        return [pg.Rect(375,600,250,65)]
+    def click(self,i):
+        if self.state=='battle': self.act(i)
+        elif self.state in ('reward','perk','level_15'): self.choose(i)
+        else: self.reset()
+    def draw(self):
+        screen.fill((16,15,23)); p,e=self.p,self.e; rs=self.buttons(); mouse=pg.mouse.get_pos()
+        if self.state=='battle':
+            sprite,bg,size=ENEMIES[e.name]; art('backgrounds/'+bg,(0,145,W,430)); panel((0,0,W,145)); panel((0,575,W,125))
+            text(f'{p.name}  •  Уровень {p.level}',25,8,24); bar('HP',p.hp,p.max_hp,25,40,285,(190,42,50)); bar('EXP',p.exp,p.exp_next,25,85,285,(224,171,45)); bar('Ярость',self.rage,100,335,40,190,(239,106,38)); art('icons/heal',(335,88,35,35)); text(f'Зелья: {p.potions}',378,92,20)
+            text(e.name,570,8,24); bar('HP',e.hp,e.max_hp,570,40,400,(190,42,50)); text(f'Броня: {e.armor}%  |  Ход {self.turn}',570,95,16)
+            if pg.time.get_ticks()>self.until: self.pose='idle'; self.damage=[]
+            art('sprites/player_'+self.pose,(115,300,260,245),fit=True)
+            if getattr(e,'enraged',False): sprite='boss_enraged'
+            art('sprites/'+sprite,(620,545-size,300,size),flip=True,fit=True)
+            heavy=e.next_move['type']=='heavy'; art('icons/'+('heavy' if heavy else 'attack'),(745,185,55,55)); text('Тяжёлый удар' if heavy else 'Атака',772,244,16,(255,184,100),True)
+            for s,x,y,c in self.damage: text(s,x,y,32,c,True)
+            text(self.message,500,550,16,center=True)
+            for i,(r,key,label) in enumerate(zip(rs,['attack','potion','defend','rage'],['Атака','Зелье','Защита','Ярость'])):
+                art('buttons/'+key,r); pg.draw.rect(screen,(28,25,31),(r.x+65,r.y+17,r.w-82,r.h-34)); text(f'{i+1}. {label}',r.x+139,r.y+23,20,center=True)
+                if i==3 and self.rage<100: pg.draw.rect(screen,(95,95,95),r,3)
+        elif self.state in ('reward','perk','level_15'):
+            if self.state=='level_15':
+                art('screens/level_15',(0,0,W,315)); text('Выберите один артефакт войны',500,285,24,center=True); entries=[('weapon','Меч войны','+60 урона'),('armor','Доспехи войны','45% защиты')]
+            else:
+                text('Выберите награду' if self.state=='reward' else f'Уровень {self.perk_level}: выберите перк',500,70,42,center=True)
+                entries=[(k,title,desc) for k,v,title,desc in self.cards] if self.state=='reward' else [PERKS[k] for k in self.options]
+            for i,(r,(key,title,desc)) in enumerate(zip(rs,entries)):
+                art('cards/'+key,r); pg.draw.rect(screen,(220,194,157),(r.x+12,r.y+int(r.h*.59),r.w-24,int(r.h*.30)))
+                words=title.split(); lines=[''];
+                for word in words:
+                    if len(lines[-1])+len(word)>17 and lines[-1]: lines.append(word)
+                    else: lines[-1]+=(' ' if lines[-1] else '')+word
+                for j,line in enumerate(lines): text(line,r.centerx,r.y+int(r.h*.60)+j*21,16,(48,30,26),True)
+                text(desc,r.centerx,r.y+int(r.h*.80),16,(48,30,26),True); text(str(i+1),r.centerx,r.bottom+8,20,center=True)
         else:
-            self.next_move = {"type": "attack"}
-
-    def intent_text(self):
-        if self.next_move is None:
-            return "..."
-        if self.next_move["type"] == "heavy":
-            return "готовит ТЯЖЁЛЫЙ удар (x1.8 урона)"
-        return "готовится ударить"
-
-    def execute_move(self, target):
-        if self.next_move is None:
-            self.choose_move()
-        t = self.next_move
-        if t["type"] == "heavy":
-            base = int(self.damage * 1.8)
-            dmg = random.randint(base - 2, base + 2)
-            if dmg < 1:
-                dmg = 1
-            real = target.take_damage(dmg)
-            print(f"{self.name} обрушивает ТЯЖЁЛЫЙ удар на {target.name}: {real} урона!")
-        else:
-            self.attack(target)
-        self.next_move = None
-
-
-class Boss(Enemy):
-    def __init__(self, name, hp, damage, armor, exp_reward):
-        super().__init__(name, hp, damage, armor, exp_reward)
-        self.enraged = False
-
-    def execute_move(self, target):
-        if not self.enraged and self.hp <= self.max_hp / 2:
-            self.enraged = True
-            self.damage = int(self.damage * 1.5)
-            print("\n!!! ПРИСЛУЖНИК ВОЙНЫ ВПАДАЕТ В ЯРОСТЬ !!!")
-            print("Его глаза загораются красным. Удары стали злее.")
-        super().execute_move(target)
-
-
-def make_rat():        return Enemy("Гигантская крыса", 30, 5, 0, 35)
-def make_skeleton():   return Enemy("Скелет", 60, 10, 10, 65)
-def make_goblin():     return Enemy("Гоблин", 70, 12, 5, 75)
-def make_warrior():    return Enemy("Воин", 110, 18, 20, 110)
-def make_war_spirit(): return Enemy("Дух войны", 150, 25, 25, 160)
-def make_boss():       return Boss("Прислужник войны", 400, 35, 30, 500)
-
-
-WEAPONS = [
-    {"name": "Ржавый меч",           "damage": 5,  "lvl": 1},
-    {"name": "Железный меч",         "damage": 10, "lvl": 2},
-    {"name": "Секира",               "damage": 15, "lvl": 4},
-    {"name": "Стальной меч",         "damage": 20, "lvl": 6},
-    {"name": "Сабля",                "damage": 25, "lvl": 8},
-    {"name": "Катана",               "damage": 30, "lvl": 10},
-    {"name": "Клеймора",             "damage": 35, "lvl": 12},
-    {"name": "Меч из кости дракона", "damage": 45, "lvl": 14},
-    {"name": "Меч войны",            "damage": 60, "lvl": 15},
-]
-
-ARMORS = [
-    {"name": "Обноски",                 "armor": 0,  "lvl": 1},
-    {"name": "Кожаный доспех",          "armor": 5,  "lvl": 2},
-    {"name": "Кольчуга",                "armor": 10, "lvl": 4},
-    {"name": "Стальной доспех",         "armor": 15, "lvl": 6},
-    {"name": "Доспех стражи",           "armor": 20, "lvl": 8},
-    {"name": "Солдатский доспех",       "armor": 25, "lvl": 10},
-    {"name": "Капитанский доспех",      "armor": 30, "lvl": 12},
-    {"name": "Доспех из чешуи дракона", "armor": 35, "lvl": 14},
-    {"name": "Доспехи войны",           "armor": 45, "lvl": 15},
-]
-
-
-def choose_perk(player):
-    options = ["hp", "dmg", "armor", "potion"]
-    picked = random.sample(options, 2)
-    labels = {
-        "hp":     "+12 макс HP (и лечимся на 12)",
-        "dmg":    "+2 к урону",
-        "armor":  "+4% к броне",
-        "potion": "+1 зелье в сумку",
-    }
-    print(f"\n=== ВЫБЕРИТЕ ПЕРК (уровень {player.level}) ===")
-    for i, key in enumerate(picked, 1):
-        print(f"{i}. {labels[key]}")
-    while True:
-        ch = input("> ").strip()
-        if ch in ("1", "2"):
-            break
-        print("Введите 1 или 2")
-    pick = picked[int(ch) - 1]
-    if pick == "hp":
-        player.max_hp += 12
-        player.hp += 12
-    elif pick == "dmg":
-        player.damage += 2
-    elif pick == "armor":
-        player.armor += 4
-    elif pick == "potion":
-        player.potions += 1
-    print(f"Получен перк: {labels[pick]}")
-
-
-def spawn_enemy(player):
-    lvl = player.level
-    pool = []
-    if lvl <= 5:         pool.append(make_rat)
-    if 5 <= lvl <= 7:    pool.append(make_skeleton)
-    if 6 <= lvl <= 7:    pool.append(make_goblin)
-    if 7 <= lvl <= 12:   pool.append(make_warrior)
-    if 10 <= lvl <= 14:  pool.append(make_war_spirit)
-    if not pool:
-        pool.append(make_war_spirit)
-    return random.choice(pool)()
-
-
-def give_reward(player):
-    better_w = [w for w in WEAPONS
-                if w["lvl"] <= player.level and w["lvl"] < 15
-                and w["damage"] > player.weapon["damage"]]
-    better_a = [a for a in ARMORS
-                if a["lvl"] <= player.level and a["lvl"] < 15
-                and a["armor"] > player.armor_item["armor"]]
-
-    cards = []
-    if better_w:
-        w = random.choice(better_w)
-        cards.append({"type": "weapon", "data": w,
-                      "label": f"Оружие: {w['name']} (+{w['damage']} урона)"})
-    if better_a:
-        a = random.choice(better_a)
-        cards.append({"type": "armor", "data": a,
-                      "label": f"Броня: {a['name']} ({a['armor']}% защиты)"})
-
-    potion_vals = [2, 3, 4]
-    idx = 0
-    while len(cards) < 3:
-        n = potion_vals[idx % 3]
-        idx += 1
-        cards.append({"type": "potion", "data": n, "label": f"Зелья x{n}"})
-
-    random.shuffle(cards)
-
-    print("\n=== ВЫБЕРИТЕ НАГРАДУ ===")
-    for i, c in enumerate(cards, 1):
-        print(f"{i}. {c['label']}")
-    while True:
-        ch = input("> ").strip()
-        if ch in ("1", "2", "3"):
-            break
-        print("Введите 1, 2 или 3")
-    c = cards[int(ch) - 1]
-    if c["type"] == "weapon":
-        player.equip_weapon(c["data"])
-    elif c["type"] == "armor":
-        player.equip_armor(c["data"])
-    else:
-        player.potions += c["data"]
-        print(f"Получено зелий: {c['data']} (теперь {player.potions})")
-
-
-def battle(player, enemy):
-    print(f"\n=== {enemy.name} преграждает путь! ===")
-    turn = 1
-    while player.is_alive() and enemy.is_alive():
-        if enemy.next_move is None:
-            enemy.choose_move()
-
-        print(f"\n--- Ход {turn} ---")
-        player.show_stats()
-        print(f"ВРАГ: {enemy.name}  HP {enemy.hp}/{enemy.max_hp}  броня {enemy.armor}%")
-        print(f"  Намерение: {enemy.intent_text()}")
-
-        print("1. Атаковать")
-        print("2. Выпить зелье")
-        print("3. Защититься")
-        choice = input("> ").strip()
-
-        if choice == "1":
-            player.attack(enemy)
-        elif choice == "2":
-            player.use_potion()
-        elif choice == "3":
-            player.defend()
-        else:
-            print("Непонятный выбор, вы растерялись")
-
-        if enemy.is_alive():
-            enemy.execute_move(player)
-
-        player.defending = False
-        turn += 1
-    return player.is_alive()
-
-
-def cutscene_15(player):
-    print("\n" + "=" * 55)
-    print("       ВЫ ДОСТИГЛИ 15 УРОВНЯ")
-    print("=" * 55)
-    print("Старинная зала. Факелы горят тускло.")
-    print("В центре стоит стойка для брони.")
-    print("На ней: МЕЧ ВОЙНЫ и ДОСПЕХИ ВОЙНЫ.")
-    print("Но чувствуете - взять можно только одно.")
-    print("\nЧто возьмёте?")
-    print("1. Меч войны        (+60 урона)")
-    print("2. Доспехи войны    (45% защиты)")
-    choice = input("> ").strip()
-
-    if choice == "1":
-        player.equip_weapon({"name": "Меч войны", "damage": 60})
-        print("\nВы хватаете Меч войны. Он тяжёлый, но рука сама знает как держать.")
-        print("Вы не успеваете забрать Доспехи войны -")
-        print("сзади кто-то пришёл!")
-    else:
-        player.equip_armor({"name": "Доспехи войны", "armor": 45})
-        print("\nВы накидываете Доспехи войны. Они как влитые.")
-        print("Вы не успеваете забрать Меч войны -")
-        print("сзади кто-то пришёл!")
-
-    print("\nВы оборачиваетесь...")
-    print("В дверях стоит ОН. Прислужник войны.")
-    print("'Ты оказался достоин... но не настолько.'")
-    input("\n[Нажмите Enter чтобы начать финальный бой]")
-
+            art('screens/'+self.state,(0,50,W,480)); text('Победа!' if self.state=='victory' else 'Вы пали в бою',500,535,32,center=True); panel(rs[0]); text('Играть заново',500,616,24,center=True)
+        for r in rs:
+            if r.collidepoint(mouse): pg.draw.rect(screen,(255,218,139),r,3)
 
 def main():
-    print("=" * 55)
-    print("        ПУТЬ К ПРИСЛУЖНИКУ ВОЙНЫ")
-    print("=" * 55)
-    name = input("Как вас зовут? ").strip()
-    player = Player(name if name else "Герой")
-
-    boss_defeated = False
-    cutscene_done = False
-
-    while player.is_alive() and not boss_defeated:
-        if player.level >= 15 and not cutscene_done:
-            cutscene_15(player)
-            cutscene_done = True
-            boss = make_boss()
-            if battle(player, boss):
-                print("\n" + "=" * 55)
-                print("ПОБЕДА! Прислужник войны пал на колени.")
-                print("Над залой разносится тишина...")
-                print("Вы победили.")
-                print("=" * 55)
-                boss_defeated = True
-            break
-
-        enemy = spawn_enemy(player)
-        if battle(player, enemy):
-            print(f"\n*** {enemy.name} повержен! ***")
-            give_reward(player)
-            player.gain_exp(enemy.exp_reward)
-        else:
-            break
-
-    if not player.is_alive():
-        print("\n" + "=" * 55)
-        print("Вы пали в бою... Игра окончена.")
-        print("=" * 55)
-    elif boss_defeated:
-        print("\nСпасибо за игру!")
-
-
-if __name__ == "__main__":
-    main()
+    game=Game()
+    while True:
+        for event in pg.event.get():
+            if event.type==pg.QUIT or (event.type==pg.KEYDOWN and event.key==pg.K_ESCAPE): pg.quit(); return
+            if event.type==pg.MOUSEBUTTONDOWN and event.button==1:
+                for i,r in enumerate(game.buttons()):
+                    if r.collidepoint(event.pos): game.click(i); break
+            if event.type==pg.KEYDOWN:
+                if event.key in (pg.K_1,pg.K_2,pg.K_3,pg.K_4):
+                    i=event.key-pg.K_1
+                    if i<len(game.buttons()): game.click(i)
+                elif event.key==pg.K_RETURN and game.state in ('victory','game_over'): game.reset()
+        game.draw(); pg.display.flip(); clock.tick(60)
+if __name__=='__main__': main()
